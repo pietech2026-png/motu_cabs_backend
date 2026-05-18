@@ -62,7 +62,10 @@ const bookingSchema = new mongoose.Schema({
             message: String,
             timestamp: { type: Date, default: Date.now }
         }
-    ]
+    ],
+    driverName: { type: String },
+    driverNumber: { type: String },
+    carNo: { type: String }
 }, {
     timestamps: true
 });
