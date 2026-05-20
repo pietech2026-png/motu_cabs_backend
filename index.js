@@ -23,7 +23,7 @@ app.use('/api/cities', require('./routes/cityRoutes'));
 
 // Root Route
 app.get('/', (req, res) => {
-    res.send('Txigo User Backend API is running...');
+    res.send('Motu Cabs User Backend API is running...');
 });
 
 const PORT = process.env.PORT || 5002;

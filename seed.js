@@ -8,7 +8,7 @@ const GlobalSetting = require('./models/GlobalSetting');
 
 const seedData = async () => {
     try {
-        await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/txigo_user_db');
+        await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/motu_cabs_db');
         console.log('Connected to DB for seeding...');
 
         // Clear existing data
@@ -28,17 +28,17 @@ const seedData = async () => {
 
         // Seed Car Categories
         await CarCategory.create([
-            { name: 'Hatchback', displayName: 'Hatchback', seater: 4, baseFare: 50, perKmRate: 10 },
-            { name: 'Sedan', displayName: 'Sedan', seater: 4, baseFare: 50, perKmRate: 13 },
-            { name: 'Ertiga', displayName: 'SUV (Ertiga)', seater: 6, baseFare: 80, perKmRate: 15 },
-            { name: 'Crysta', displayName: 'Luxury SUV (Crysta)', seater: 7, baseFare: 120, perKmRate: 20 }
+            { name: '13 Seater', displayName: '13 Seater Traveller', seater: 13, baseFare: 100, perKmRate: 20 },
+            { name: '17 Seater', displayName: '17 Seater Traveller', seater: 17, baseFare: 120, perKmRate: 25 },
+            { name: '25 Seater', displayName: '25 Seater Traveller', seater: 25, baseFare: 150, perKmRate: 30 }
         ]);
         console.log('Car Categories seeded');
 
         // Seed Pricing Rules
         await PricingRule.create([
-            { scope: 'State', state: 'Maharashtra', category: 'Sedan', baseFare: 60, perKmRate: 14 },
-            { scope: 'City', state: 'Karnataka', city: 'Bangalore', category: 'SUV', baseFare: 100, perKmRate: 18 }
+            { rideType: 'Oneway', scope: 'State', state: 'Maharashtra', category: '13 Seater', baseFare: 120, perKmRate: 22 },
+            { rideType: 'Oneway', scope: 'State', state: 'Maharashtra', category: '17 Seater', baseFare: 140, perKmRate: 27 },
+            { rideType: 'Oneway', scope: 'State', state: 'Maharashtra', category: '25 Seater', baseFare: 170, perKmRate: 32 }
         ]);
         console.log('Pricing Rules seeded');
 
@@ -62,8 +62,8 @@ const seedData = async () => {
                 dropAddress: 'Lonavala Center Square',
                 pickupDate: '2026-05-15',
                 pickupTime: '10:00',
-                vehicleCategory: 'Sedan',
-                seater: 4,
+                vehicleCategory: '13 Seater',
+                seater: 13,
                 fare: 2500,
                 advance: 500,
                 dueFare: 2000,
@@ -84,8 +84,8 @@ const seedData = async () => {
                 dropAddress: 'Kempegowda International Airport',
                 pickupDate: '2026-05-16',
                 pickupTime: '04:30',
-                vehicleCategory: 'Ertiga',
-                seater: 6,
+                vehicleCategory: '17 Seater',
+                seater: 17,
                 fare: 1200,
                 advance: 200,
                 dueFare: 1000,

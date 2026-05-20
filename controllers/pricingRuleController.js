@@ -54,6 +54,13 @@ exports.calculatePrice = async (req, res) => {
     try {
         const { rideType, sourceCity, destinationCity, category, distance, days, state } = req.body;
         
+        // RideType from the frontend might come as 'Oneway', 'Roundtrip Same Day', or 'Multi-Day Roundtrip'.
+        // Map it if necessary, but we store it as tripType in DB.
+        let tripType = rideType;
+        if (tripType === 'Roundtrip') {
+            tripType = (days && days > 1) ? 'Multi-Day Roundtrip' : 'Roundtrip Same Day';
+        }
+
         // 1. Get Global Multiplier
         const settings = await GlobalSetting.find();
         const multiplier = settings.find(s => s.key === 'globalMultiplier')?.value || 1.0;
@@ -61,96 +68,93 @@ exports.calculatePrice = async (req, res) => {
         // 2. Find matching rule
         let rule = null;
         
-        // Priority 1: Specific Route
-        if (sourceCity && destinationCity) {
+        // Priority 1: City-wise
+        if (sourceCity) {
             rule = await PricingRule.findOne({
-                rideType,
                 category,
-                sourceCity,
-                destinationCity,
-                status: 'Active'
-            });
-        }
-
-        // Priority 2: City-wise
-        if (!rule && sourceCity) {
-            rule = await PricingRule.findOne({
-                rideType,
-                category,
+                tripType,
                 city: sourceCity,
                 status: 'Active'
             });
         }
 
-        // Priority 3: State-wise
+        // Priority 2: State-wise
         if (!rule && state) {
             rule = await PricingRule.findOne({
-                rideType,
                 category,
+                tripType,
                 state: state,
                 status: 'Active'
             });
         }
 
-        // 3. Get Default Category Pricing if no rule found
-        const catData = await CarCategory.findOne({ name: category });
-        if (!catData) return res.status(404).json({ message: 'Car Category not found' });
+        // Priority 3: Default (no city, no state)
+        if (!rule) {
+            rule = await PricingRule.findOne({
+                category,
+                tripType,
+                city: { $in: [null, ''] },
+                state: { $in: [null, ''] },
+                status: 'Active'
+            });
+        }
 
-        // User specific rates mapping
-        const defaultRates = {
-            'hatchback': 10,
-            'sedan': 13,
-            'ertiga': 15,
-            'suv': 15,
-            'crysta': 20,
-            'luxury': 20,
-            'innova': 20
-        };
+        // Fallbacks
+        if (!rule) {
+            // Check for backward compatibility with rideType
+            rule = await PricingRule.findOne({
+                category,
+                rideType,
+                status: 'Active'
+            });
+        }
 
-        const categoryKey = category.toLowerCase().trim();
-        const fallbackRate = defaultRates[categoryKey] || catData.perKmRate;
         let finalFare = 0;
         let details = {};
 
-        console.log(`Calculating price for ${category} (${rideType}): Distance=${distance}, BaseFare=${rule ? rule.baseFare : catData.baseFare}, PerKm=${rule ? rule.perKmRate : fallbackRate}, Multiplier=${multiplier}`);
-
-        if (rideType === 'Oneway') {
-            if (rule && rule.fixedFare > 0) {
-                finalFare = rule.fixedFare;
-                details = { type: 'Fixed Route Price', base: finalFare };
-            } else {
-                const base = rule ? rule.baseFare : catData.baseFare;
-                const perKm = rule ? rule.perKmRate : fallbackRate;
-                finalFare = base + (distance * perKm);
-                details = { type: 'Distance Based', base, perKm, distance };
-            }
-        } 
-        else if (rideType === 'Roundtrip') {
-            const perKm = rule ? rule.perKmRate : fallbackRate;
-            const minKms = rule ? rule.minKmsPerDay : 250;
-            const allowance = rule ? rule.driverAllowance : 250;
+        if (rule) {
+            const baseFare = rule.baseFare || 0;
+            const perKm = rule.extraKmRate || rule.perKmRate || 0;
+            const includedKm = rule.includedKm || 0;
+            const perDayFare = rule.perDayFare || baseFare;
             
-            const totalMinKms = minKms * (days || 1);
-            const billableKms = Math.max(distance || 0, totalMinKms);
-            
-            finalFare = (billableKms * perKm) + (allowance * (days || 1));
-            details = { type: 'Roundtrip', perKm, billableKms, allowance, days };
-        }
-        else if (rideType === 'Local') {
-            // Find package or use defaults
-            if (rule && rule.packages && rule.packages.length > 0) {
-                // If package matches requested? (Logic depends on how user selects package)
-                // For now, return all packages found in rule
-                return res.json({ multiplier, rule, category: catData });
+            let totalIncludedKm = 0;
+            let tripDays = days || 1;
+
+            if (tripType === 'Oneway' || tripType === 'Roundtrip Same Day') {
+               totalIncludedKm = includedKm;
+               let extraKm = distance > totalIncludedKm ? distance - totalIncludedKm : 0;
+               finalFare = baseFare + (extraKm * perKm);
+            } else if (tripType === 'Multi-Day Roundtrip') {
+               totalIncludedKm = includedKm * tripDays;
+               let extraKm = distance > totalIncludedKm ? distance - totalIncludedKm : 0;
+               finalFare = (perDayFare * tripDays) + (extraKm * perKm);
             } else {
-                finalFare = catData.baseFare; // Dummy fallback
+               totalIncludedKm = includedKm;
+               let extraKm = distance > totalIncludedKm ? distance - totalIncludedKm : 0;
+               finalFare = baseFare + (extraKm * perKm);
             }
+
+            details = {
+                type: tripType,
+                baseFare: finalFare,
+                perKm,
+                includedKm: totalIncludedKm,
+                perDayFare,
+                pickupTime: rule.pickupTime,
+                returnTimeLimit: rule.returnTimeLimit,
+                nightCharge: rule.nightCharge,
+                taxesIncluded: rule.taxesIncluded
+            };
+        } else {
+            // Default Category Fallback
+            const catData = await CarCategory.findOne({ name: category });
+            if (!catData) return res.status(404).json({ message: 'Car Category and Pricing Rule not found' });
+            finalFare = catData.baseFare * (days || 1);
+            details = { type: 'Fallback', baseFare: finalFare, perKm: catData.perKmRate, includedKm: 300 * (days || 1) };
         }
 
-        // Apply global multiplier
-        console.log(`Fare before multiplier: ${finalFare}`);
         finalFare = finalFare * multiplier;
-        console.log(`Final Fare for ${category}: ${finalFare}`);
 
         res.json({
             fare: Math.round(finalFare),

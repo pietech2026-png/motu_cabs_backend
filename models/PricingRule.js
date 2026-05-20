@@ -1,10 +1,13 @@
 const mongoose = require('mongoose');
 
 const pricingRuleSchema = new mongoose.Schema({
-    rideType: {
+    tripType: {
         type: String,
         required: true,
-        enum: ['Oneway', 'Roundtrip', 'Local', 'Airport']
+        enum: ['Oneway', 'Roundtrip Same Day', 'Multi-Day Roundtrip', 'Roundtrip', 'Local', 'Airport']
+    },
+    rideType: { // Keep for backward compatibility
+        type: String,
     },
     // For route-based (Oneway/Roundtrip)
     sourceCity: String,
@@ -19,40 +22,23 @@ const pricingRuleSchema = new mongoose.Schema({
         required: true
     },
     
-    // Pricing details
-    baseFare: {
-        type: Number,
-        default: 0
-    },
-    perKmRate: {
-        type: Number,
-        default: 0
-    },
-    fixedFare: {
-        type: Number, // If set, this overrides per-km calculation
-        default: 0
-    },
-    
-    // Roundtrip specific
-    minKmsPerDay: {
-        type: Number,
-        default: 250
-    },
-    driverAllowance: {
-        type: Number,
-        default: 250
-    },
-    nightAllowance: {
-        type: Number,
-        default: 250
-    },
+    // Traveller Pricing Details
+    baseFare: { type: Number, default: 0 },
+    includedKm: { type: Number, default: 0 },
+    extraKmRate: { type: Number, default: 0 },
+    perDayFare: { type: Number, default: 0 },
+    pickupTime: { type: String, default: '' },
+    returnTimeLimit: { type: String, default: '' },
+    nightCharge: { type: Number, default: 0 },
+    taxesIncluded: { type: Boolean, default: false },
 
-    // Local Rental specific
-    packages: [{
-        hours: Number,
-        kms: Number,
-        price: Number
-    }],
+    // Old details
+    perKmRate: { type: Number, default: 0 },
+    fixedFare: { type: Number, default: 0 },
+    minKmsPerDay: { type: Number, default: 250 },
+    driverAllowance: { type: Number, default: 250 },
+    nightAllowance: { type: Number, default: 250 },
+    packages: [{ hours: Number, kms: Number, price: Number }],
 
     status: {
         type: String,
